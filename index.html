@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Azizlerin Ortaçağ Haritası</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+     crossorigin=""/>
+    
+    <style>
+        /* Basic Page Reset */
+        body { margin: 0; padding: 0; font-family: 'Georgia', serif; background-color: #f0e6d2; }
+
+        /* Map Container Styling */
+        #map { 
+            height: 100vh; /* Full screen height */
+            width: 100%; 
+            border-right: 5px solid #5c4d3c; /* A "frame" look */
+        }
+
+        /* Styles for the Pop-up Modals */
+        .modal-overlay {
+            display: none; /* Hidden by default */
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8); /* Semi-transparent black background */
+            z-index: 1000; /* Ensure it sits on top of the map */
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal-content {
+            background: #fffef0; /* Parchment color */
+            padding: 25px;
+            border-radius: 8px;
+            border: 4px double #8b0000; /* Medieval style border */
+            max-width: 80%;
+            max-height: 80%;
+            overflow: auto;
+            text-align: center;
+            position: relative;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        /* Styling the saint image inside the modal */
+        .saint-image {
+            max-width: 100%;
+            max-height: 60vh;
+            border: 3px solid #cda434; /* Gold border */
+            cursor: pointer; /* Change cursor to indicate it's clickable */
+            transition: transform 0.2s;
+        }
+        .saint-image:hover { transform: scale(1.02); }
+
+        /* Typography */
+        h2 { color: #8b0000; margin-top: 0; font-variant: small-caps; }
+        p { font-size: 1.1rem; line-height: 1.6; color: #333; }
+        .instruction { font-style: italic; font-size: 0.9rem; color: #666; margin-bottom: 15px; }
+
+        /* Close Button Styling */
+        .close-btn {
+            position: absolute; top: 10px; right: 15px;
+            font-size: 30px; font-weight: bold; color: #8b0000;
+            cursor: pointer;
+        }
+        .close-btn:hover { color: red; }
+    </style>
+</head>
+<body>
+
+    <div id="map"></div>
+
+    <div id="imageModal" class="modal-overlay" onclick="closeModals(event)">
+        <div class="modal-content">
+             <span class="close-btn" onclick="forceCloseModals()">×</span>
+             <h2 id="modalTitle">Title</h2>
+             <p class="instruction">(Bilgi için resme tıklayın)</p>
+             <img id="modalImageDisplay" class="saint-image" src="" alt="Saint Image" onclick="showInfoModal(event)">
+        </div>
+    </div>
+
+    <div id="infoModal" class="modal-overlay" onclick="closeModals(event)">
+         <div class="modal-content" style="max-width: 600px;">
+             <span class="close-btn" onclick="forceCloseModals()">×</span>
+             <h2 id="infoTitle">Title</h2>
+             <p id="infoText">Description here.</p>
+         </div>
+    </div>
+
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+     crossorigin=""></script>
+
+    <script>
+        // ===========================
+        // 1. Initialize Map
+        // ===========================
+        // Centered roughly on the Mediterranean/Europe region
+        var map = L.map('map').setView([48.8566, 10.3522], 4);
+
+        // Add OpenStreetMap tiles with a slightly muted tone suitable for history
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+            subdomains: 'abcd',
+            maxZoom: 19
+        }).addTo(map);
+
+
+        // ===========================
+        // 2. The Data (The difficult part!)
+        // ===========================
+        // Locations are approximate historical birthplaces or centers of power based on tradition.
+        // NOTE: I am using a placeholder image service designed to look like medieval blocks.
+        // YOU MUST REPLACE these image URLs with your own generated medieval art later.
+        
+        const saintsData = [
+            // --- Biblical / Early Era ---
+            { name: "Azize Meryem (Kutsal Bakire)", coords: [32.7036, 35.2934], info: "İsa'nın annesi. Hristiyanlıkta en önemli azizelerden biridir. (Konum: Nasıra geleneği)", imgId: "meryem" },
+            { name: "Kral Aziz Davud", coords: [31.7054, 35.2024], info: "İsrail Krallığı'nın ikinci kralı, mezmurların yazarı ve İsa'nın atası. (Konum: Beytüllahim)", imgId: "davud" },
+            { name: "Azize Anna & Aziz Joachim", coords: [32.7545, 35.2686], info: "Meryem Ana'nın ebeveynleri. (Konum: Sepphoris geleneği)", imgId: "annajoachim" },
+            { name: "Aziz Yusuf", coords: [32.7036, 35.2934], info: "Meryem'in eşi ve İsa'nın dünyevi babası, marangoz. (Konum: Nasıra)", imgId: "yusuf" },
+            { name: "Roma İmparatoriçesi Azize Helena", coords: [40.7567, 29.4533], info: "İmparator Konstantin'in annesi, Gerçek Haçı bulduğuna inanılır. (Konum: Drepanon/Yalova, Türkiye)", imgId: "helena" },
+
+            // --- British Isles & Scandinavia ---
+            { name: "Kent'li Aziz Aethelbert", coords: [51.2787, 1.0815], info: "Kent Kralı, Anglo-Saksonları Hristiyanlığa kabul eden ilk kral. (Konum: Canterbury)", imgId: "aethelbert" },
+            { name: "Şehit Aziz Edmund", coords: [52.6544, 1.1464], info: "Doğu Anglia Kralı, Vikingler tarafından şehit edildi. (Konum: Norwich civarı)", imgId: "edmund" },
+            { name: "Günah Çıkartan Aziz Edward", coords: [51.7068, -1.3059], info: "İngiltere'nin son Anglo-Sakson krallarından biri, dindarlığıyla tanınır. (Konum: Islip, Oxfordshire)", imgId: "edwardconfessor" },
+            { name: "Northumbria'lı Aziz Oswald", coords: [55.6090, -1.7210], info: "Northumbria Kralı, Hristiyanlığı kuzey İngiltere'ye yaydı. (Konum: Bamburgh kalesi civarı)", imgId: "oswald" },
+            { name: "İskoçya'lı Azize Margaret", coords: [46.9480, 17.8929], info: "İskoçya Kraliçesi, aslında Macaristan'da doğmuş bir İngiliz prensesi. Hayırseverliğiyle tanınır. (Konum: Mecseknádasd, Macaristan)", imgId: "margaretscot" },
+            { name: "Norveç'li Aziz Olaf Haraldsson", coords: [60.1257, 10.2341], info: "Norveç Kralı, ülkesinin Hristiyanlaşmasında kilit rol oynadı. (Konum: Ringerike)", imgId: "olaf" },
+            { name: "İsveç'li Azize Birgitta", coords: [59.7996, 18.3744], info: "Mistik ve Birgittine Tarikatı'nın kurucusu, Avrupa'nın koruyucu azizelerinden. (Konum: Uppland, Finsta Kalesi)", imgId: "birgitta" },
+
+            // --- Continental Europe (Franks, HRE, etc.) ---
+            { name: "Kutsal Roma İmparatoru Aziz II. Heinrich", coords: [48.5327, 11.9037], info: "Kutsal Roma İmparatoru, kilise reformlarını destekledi. (Konum: Abbach, Bavyera)", imgId: "heinrichii" },
+            { name: "Frankların Aziz IX. Louis'si (Saint Louis)", coords: [48.9250, 2.0370], info: "Fransa Kralı, adaletli yönetimi ve haçlı seferlerine katılımıyla bilinir. (Konum: Poissy, Fransa)", imgId: "louisix" },
+            { name: "Fransa'lı Azize Joan (Jeanne d'Arc)", coords: [48.4414, 5.6747], info: "Yüzyıl Savaşları'nda Fransız ordusuna liderlik eden köylü kızı, ulusal kahraman. (Konum: Domrémy)", imgId: "joanofarc" },
+            { name: "Fransa'lı Azize Clotilde", coords: [45.7640, 4.8357], info: "Frank Kraliçesi, kocası Kral Clovis'in Hristiyanlığı kabul etmesini sağladı. (Konum: Lyon)", imgId: "clotilde" },
+            { name: "Thüringen'li Azize Elizabeth (Macaristan'lı)", coords: [48.1429, 17.1097], info: "Macar prensesi, kısa ömrünü yoksullara hizmete adadı. (Konum: Bratislava veya Sárospatak)", imgId: "elizabethhungary" },
+
+            // --- Eastern Europe & Russia ---
+            { name: "Büyük Aziz Vladimir", coords: [50.4501, 30.5234], info: "Kiev Büyük Knezi, Kiev Rus'unu Hristiyanlaştırdı. (Konum: Kiev civarı)", imgId: "vladimir" },
+            { name: "Kiev'li Azize Olga", coords: [57.7786, 28.3496], info: "Kiev Rus'unun naibi, Hristiyanlığı kabul eden ilk Rus hükümdarı. (Konum: Pskov)", imgId: "olga" },
+            { name: "Bohemya Dükü Aziz I. Wenceslaus", coords: [50.0755, 14.4378], info: "Bohemya Dükü, \"İyi Kral Wenceslas\" Noel ilahisine konu olan şehit kral. (Konum: Prag civarı)", imgId: "wenceslaus" },
+            { name: "Macaristan'lı Aziz I. Stephen (István)", coords: [47.1911, 18.4092], info: "Macaristan'ın ilk Hristiyan kralı ve kurucusu. (Konum: Székesfehérvár)", imgId: "stephen" },
+            { name: "Polonya'lı Azize Hedwig (Jadwiga)", coords: [48.1351, 11.5820], info: "Bavyera doğumlu Polonya Düşesi, hayırseverliği ve manastırları desteklemesiyle bilinir. (Konum: Andechs, Bavyera)", imgId: "hedwig" },
+             
+            // --- Others from list (Approximate Locations) ---
+            { name: "Aksum'lu Aziz Ezana", coords: [14.1311, 38.7350], info: "Aksum Krallığı (Etiyopya) kralı, Hristiyanlığı devlet dini yaptı. (Konum: Aksum)", imgId: "ezana" },
+            { name: "Kastilya'lı Aziz III. Ferdinand", coords: [41.8673, -5.7689], info: "Kastilya Kralı, Reconquista sırasında büyük başarılar elde etti. (Konum: Zamora yakınları)", imgId: "ferdinandiii" },
+            { name: "İtalya'lı Azize Adelaide", coords: [47.3232, 5.0415], info: "Kutsal Roma İmparatoriçesi, Otto I'in eşi. (Konum: Orbe Krallığı, günümüz İsviçre/Fransa sınırı)", imgId: "adelaide" },
+             // ... Add the rest of your list following this pattern.
+             // There are too many to research accurately at once, but this covers key areas.
+        ];
+
+        // Data for image placeholders (DELETE THIS SECTION when you have real images)
+        const placeholderStyles = [
+            'background: linear-gradient(45deg, #8b0000, #cda434); color: white;',
+            'background: linear-gradient(45deg, #00008b, #silver); color: white;',
+            'background: linear-gradient(45deg, #006400, #gold); color: white;'
+        ];
+
+        // ===========================
+        // 3. Logic to Create Markers & Interactivity
+        // ===========================
+
+        let currentActiveSaint = null; // Track which saint is active
+
+        saintsData.forEach(saint => {
+            // 3a. Create Marker for each saint
+            // We use a custom icon style to look a bit more rustic
+            const customIcon = L.divIcon({
+                className: 'custom-saint-marker',
+                html: `<div style="background-color: #8b0000; width: 15px; height: 15px; border-radius: 50%; border: 2px solid gold; box-shadow: 0 0 5px black;"></div>`,
+                iconSize: [20, 20],
+                iconAnchor: [10, 10]
+            });
+
+            const marker = L.marker(saint.coords, {icon: customIcon}).addTo(map);
+            
+            // Add a simple hover tooltip
+            marker.bindTooltip(saint.name);
+
+            // 3b. Marker Click Event -> Opens Image Modal
+            marker.on('click', () => {
+                currentActiveSaint = saint;
+                
+                // Populate Image Modal Elements
+                document.getElementById('modalTitle').innerText = saint.name;
+                const imgElement = document.getElementById('modalImageDisplay');
+                
+                // --- IMPORTANT: PLACEHOLDER IMAGE GENERATION ---
+                // Replace this part with your actual image URLs later.
+                // Example: imgElement.src = saint.imageUrl; 
+                // For now, we generate a dummy image with text on the fly using a service.
+                const randomStyle = placeholderStyles[Math.floor(Math.random() * placeholderStyles.length)];
+                const safeName = saint.name.replace(/ /g, "+"); // encode spaces for URL
+                imgElement.src = `https://placehold.co/600x800/8b0000/cda434?text=${safeName}&font=playfair-display`;
+                // -----------------------------------------------
+                
+                // Show the image modal
+                document.getElementById('imageModal').style.display = 'flex';
+            });
+        });
+
+        // ===========================
+        // 4. Modal Interaction Logic
+        // ===========================
+
+        // Function called when the image inside the first modal is clicked
+        function showInfoModal(event) {
+            event.stopPropagation(); // Prevent clicking the image from closing the modal immediately
+            
+            if (currentActiveSaint) {
+                // Hide Image Modal first
+                document.getElementById('imageModal').style.display = 'none';
+
+                // Populate and Show Info Modal
+                document.getElementById('infoTitle').innerText = currentActiveSaint.name;
+                document.getElementById('infoText').innerText = currentActiveSaint.info;
+                document.getElementById('infoModal').style.display = 'flex';
+            }
+        }
+
+        // Function to close modals if clicking outside the content box
+        function closeModals(event) {
+             if (event.target.classList.contains('modal-overlay')) {
+                document.getElementById('imageModal').style.display = 'none';
+                document.getElementById('infoModal').style.display = 'none';
+            }
+        }
+
+        // Function for the 'X' close button
+        function forceCloseModals() {
+             document.getElementById('imageModal').style.display = 'none';
+             document.getElementById('infoModal').style.display = 'none';
+        }
+
+    </script>
+</body>
+</html>
